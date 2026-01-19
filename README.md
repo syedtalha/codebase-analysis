@@ -90,17 +90,16 @@ Reasons:
 ---
 
 ## Architecture Overview
-Controller
-↓
-AnalysisOrchestrator
-↓
-CodebaseReader  →  TokenChunker
-↓
-PromptLoader
-↓
-OpenAI Structured Output Adapter
-↓
-Schema-validated Java Models
+
+```mermaid
+graph TD
+    Controller --> AnalysisOrchestrator
+    AnalysisOrchestrator --> CodebaseReader
+    AnalysisOrchestrator --> TokenChunker
+    AnalysisOrchestrator --> PromptLoader
+    AnalysisOrchestrator --> OpenAiStructuredAdapter
+    OpenAiStructuredAdapter --> Models[Schema-validated Java Models]
+```
 
 ### Key Components
 
@@ -136,58 +135,66 @@ Schema-validated Java Models
 - Maven
 - OpenAI API key
 
-Set the API key:
+### Set the API key:
 ```bash
 export OPENAI_API_KEY=your_key_here
+```
 
-Start the application
+### Start the application
+```bash
 mvn spring-boot:run
-Triggering an Analysis
+```
 
-REST Endpoint
-POST /api/analysis?path=/absolute/path/to/codebase
+## Triggering an Analysis
 
-Example (curl)
+### REST Endpoint
+`POST /api/analysis?path=/absolute/path/to/codebase`
+
+### Example (curl)
+```bash
 curl -X POST "http://localhost:8080/api/analysis?path=/path/to/SakilaProject"
+```
 
-Response
+## Response
 
-The response is a JSON document conforming to the CodebaseAnalysis schema, containing:
-	•	Project summary
-	•	Class reports
-	•	Field and method metadata
-	•	Explicit uncertainty indicators
+The response is a JSON document conforming to the `CodebaseAnalysis` schema, containing:
+- Project summary
+- Class reports
+- Field and method metadata
+- Explicit uncertainty indicators
 
-⸻
+---
 
-Output Characteristics
-	•	Strictly valid JSON
-	•	Schema-compliant
-	•	Machine-consumable
-	•	Deterministic for the same input
+## Output Characteristics
 
-⸻
+- Strict valid JSON
+- Schema-compliant
+- Machine-consumable
+- Deterministic for the same input
 
-Limitations & Assumptions
-	•	Static analysis only (no runtime behavior)
-	•	Java source files only (.java)
-	•	Token counting uses a heuristic approximation
-	•	GitHub access is not implemented (local-first by design)
-	•	LLM accuracy depends on code clarity and chunking
+---
 
-⸻
+## Limitations & Assumptions
 
-AI Usage Transparency
+- Static analysis only (no runtime behavior)
+- Java source files only (`.java`)
+- Token counting uses a heuristic approximation
+- GitHub access is not implemented (local-first by design)
+- LLM accuracy depends on code clarity and chunking
+
+---
+
+## AI Usage Transparency
 
 AI development assistants were used as coding aides under strict constraints.
 All architectural decisions, schemas, and final code were reviewed and curated manually.
 
-Design rules for AI usage are documented in AGENT.md.
-Key architectural decisions are documented in docs/DECISIONS.md.
+Design rules for AI usage are documented in `AGENT.md`.
+Key architectural decisions are documented in `docs/DECISIONS.md`.
 
-⸻
+---
 
-Conclusion
+## Conclusion
 
 This project demonstrates how LLMs can be integrated into backend systems
 responsibly and deterministically, using schemas, staged analysis, and
