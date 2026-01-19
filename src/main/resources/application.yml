@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: codebase-analysis
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY}
+      chat:
+        options:
+          model: gpt-4.1-mini
+          temperature: 0.1
