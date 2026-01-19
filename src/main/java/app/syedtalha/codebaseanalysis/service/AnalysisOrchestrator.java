@@ -25,6 +25,8 @@ import java.util.stream.Collectors;
 public class AnalysisOrchestrator {
 
     private static final Logger logger = LoggerFactory.getLogger(AnalysisOrchestrator.class);
+    private static final int CHUNK_TOKEN_LIMIT = 4000;
+    private static final int MAX_OVERVIEW_CHARS = 20000;
 
     private final CodebaseReader reader;
     private final PromptLoader promptLoader;
@@ -35,7 +37,7 @@ public class AnalysisOrchestrator {
         this.reader = reader;
         this.promptLoader = promptLoader;
         this.adapter = adapter;
-        this.chunker = new TokenChunker(4000);
+        this.chunker = new TokenChunker(CHUNK_TOKEN_LIMIT);
     }
 
     public CodebaseAnalysis orchestrate(Path codebasePath) {
@@ -98,9 +100,14 @@ public class AnalysisOrchestrator {
                 .collect(Collectors.joining("\n\n"));
 
         // Truncate if too long to avoid context window issues
-        if (fileListing.length() > 20000) {
-            logger.warn("File listing too long ({} chars). Truncating to 20000 chars.", fileListing.length());
-            fileListing = fileListing.substring(0, 20000) + "\n... (truncated)";
+        if (fileListing.length() > MAX_OVERVIEW_CHARS) {
+            logger.warn("File listing too long ({} chars). Truncating to {} chars.", fileListing.length(), MAX_OVERVIEW_CHARS);
+            int lastNewline = fileListing.lastIndexOf('\n', MAX_OVERVIEW_CHARS);
+            if (lastNewline > 0) {
+                fileListing = fileListing.substring(0, lastNewline) + "\n... (truncated)";
+            } else {
+                fileListing = fileListing.substring(0, MAX_OVERVIEW_CHARS) + "\n... (truncated)";
+            }
         }
 
         return adapter.generate(prompt, fileListing, CodebaseAnalysis.class);
