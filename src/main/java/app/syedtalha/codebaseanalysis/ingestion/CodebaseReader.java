@@ -41,7 +41,14 @@ public class CodebaseReader {
         }
     }
 
-    private SourceFile readSourceFile(Path root, Path file) {
+    /**
+     * Reads a single source file.
+     *
+     * @param root The root directory of the codebase.
+     * @param file The absolute path to the file to read.
+     * @return The SourceFile object.
+     */
+    public SourceFile readSourceFile(Path root, Path file) {
         try {
             String content = Files.readString(file);
             String packageName = extractPackageName(content).orElse(null);

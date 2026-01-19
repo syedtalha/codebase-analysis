@@ -21,19 +21,25 @@ import org.springframework.batch.core.Step;
 import org.springframework.batch.core.StepContribution;
 import org.springframework.batch.core.configuration.annotation.EnableBatchProcessing;
 import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.partition.support.Partitioner;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.scope.context.ChunkContext;
 import org.springframework.batch.core.step.builder.StepBuilder;
 import org.springframework.batch.core.step.tasklet.Tasklet;
 import org.springframework.batch.item.ExecutionContext;
 import org.springframework.batch.repeat.RepeatStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Configuration
@@ -49,19 +55,28 @@ public class AnalysisJobConfig {
     private final PromptLoader promptLoader;
     private final OpenAiStructuredAdapter adapter;
     private final ObjectMapper objectMapper;
+    private final ClassReportRepository classReportRepository;
+    private final JobMetadataRepository jobMetadataRepository;
+
+    @Value("${app.analysis.max-threads:4}")
+    private int maxThreads;
 
     public AnalysisJobConfig(JobRepository jobRepository,
                              PlatformTransactionManager transactionManager,
                              CodebaseReader reader,
                              PromptLoader promptLoader,
                              OpenAiStructuredAdapter adapter,
-                             ObjectMapper objectMapper) {
+                             ObjectMapper objectMapper,
+                             ClassReportRepository classReportRepository,
+                             JobMetadataRepository jobMetadataRepository) {
         this.jobRepository = jobRepository;
         this.transactionManager = transactionManager;
         this.reader = reader;
         this.promptLoader = promptLoader;
         this.adapter = adapter;
         this.objectMapper = objectMapper;
+        this.classReportRepository = classReportRepository;
+        this.jobMetadataRepository = jobMetadataRepository;
     }
 
     @Bean
@@ -69,7 +84,7 @@ public class AnalysisJobConfig {
         return new JobBuilder("analysisJob", jobRepository)
                 .start(ingestionStep())
                 .next(overviewAnalysisStep())
-                .next(classAnalysisStep())
+                .next(classAnalysisPartitionStep())
                 .next(aggregationStep())
                 .build();
     }
@@ -77,7 +92,7 @@ public class AnalysisJobConfig {
     @Bean
     public Step ingestionStep() {
         return new StepBuilder("ingestionStep", jobRepository)
-                .tasklet(new IngestionTasklet(reader, objectMapper), transactionManager)
+                .tasklet(new IngestionTasklet(reader, objectMapper, jobMetadataRepository), transactionManager)
                 .build();
     }
 
@@ -89,28 +104,71 @@ public class AnalysisJobConfig {
     }
 
     @Bean
-    public Step classAnalysisStep() {
-        return new StepBuilder("classAnalysisStep", jobRepository)
-                .tasklet(new ClassAnalysisTasklet(reader, promptLoader, adapter, objectMapper), transactionManager)
+    public Step classAnalysisPartitionStep() {
+        return new StepBuilder("classAnalysisPartitionStep", jobRepository)
+                .partitioner("classAnalysisWorkerStep", classAnalysisPartitioner(null, null))
+                .step(classAnalysisWorkerStep())
+                .taskExecutor(analysisTaskExecutor())
+                .gridSize(maxThreads)
+                .build();
+    }
+
+    @Bean
+    public Step classAnalysisWorkerStep() {
+        return new StepBuilder("classAnalysisWorkerStep", jobRepository)
+                .tasklet(new ClassAnalysisWorkerTasklet(reader, promptLoader, adapter, classReportRepository, jobMetadataRepository), transactionManager)
                 .build();
     }
 
     @Bean
     public Step aggregationStep() {
         return new StepBuilder("aggregationStep", jobRepository)
-                .tasklet(new AggregationTasklet(objectMapper), transactionManager)
+                .tasklet(new AggregationTasklet(objectMapper, classReportRepository), transactionManager)
                 .build();
     }
 
-    // --- Tasklets ---
+    @Bean
+    public TaskExecutor analysisTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(maxThreads);
+        executor.setMaxPoolSize(maxThreads);
+        executor.setThreadNamePrefix("analysis-worker-");
+        executor.initialize();
+        return executor;
+    }
+
+    @Bean
+    @org.springframework.batch.core.configuration.annotation.StepScope
+    public Partitioner classAnalysisPartitioner(@Value("#{jobParameters['codebasePath']}") String codebasePathStr,
+                                                @Value("#{jobExecutionContext['sourceFilePaths']}") String sourceFilePathsJson) {
+        return gridSize -> {
+            try {
+                List<String> filePaths = objectMapper.readValue(sourceFilePathsJson, new TypeReference<List<String>>() {});
+                Map<String, ExecutionContext> partitions = new HashMap<>();
+                for (int i = 0; i < filePaths.size(); i++) {
+                    ExecutionContext context = new ExecutionContext();
+                    context.putString("filePath", filePaths.get(i));
+                    context.putString("codebasePath", codebasePathStr);
+                    partitions.put("partition-" + i, context);
+                }
+                return partitions;
+            } catch (Exception e) {
+                throw new RuntimeException("Failed to partition", e);
+            }
+        };
+    }
+
+    // --- Tasklets & Partitioner ---
 
     public static class IngestionTasklet implements Tasklet {
         private final CodebaseReader reader;
         private final ObjectMapper objectMapper;
+        private final JobMetadataRepository jobMetadataRepository;
 
-        public IngestionTasklet(CodebaseReader reader, ObjectMapper objectMapper) {
+        public IngestionTasklet(CodebaseReader reader, ObjectMapper objectMapper, JobMetadataRepository jobMetadataRepository) {
             this.reader = reader;
             this.objectMapper = objectMapper;
+            this.jobMetadataRepository = jobMetadataRepository;
         }
 
         @Override
@@ -135,6 +193,10 @@ public class AnalysisJobConfig {
 
             String pathsJson = objectMapper.writeValueAsString(relativePaths);
             chunkContext.getStepContext().getStepExecution().getJobExecution().getExecutionContext().put("sourceFilePaths", pathsJson);
+
+            // Persist total file count for progress tracking
+            long jobExecutionId = chunkContext.getStepContext().getStepExecution().getJobExecution().getId();
+            jobMetadataRepository.saveTotalFiles(jobExecutionId, files.size());
 
             return RepeatStatus.FINISHED;
         }
@@ -188,53 +250,71 @@ public class AnalysisJobConfig {
         }
     }
 
-    public static class ClassAnalysisTasklet implements Tasklet {
+    public static class ClassAnalysisWorkerTasklet implements Tasklet {
         private final CodebaseReader reader;
         private final PromptLoader promptLoader;
         private final OpenAiStructuredAdapter adapter;
         private final TokenChunker chunker;
-        private final ObjectMapper objectMapper;
+        private final ClassReportRepository repository;
+        private final JobMetadataRepository jobMetadataRepository;
 
-        public ClassAnalysisTasklet(CodebaseReader reader, PromptLoader promptLoader, OpenAiStructuredAdapter adapter, ObjectMapper objectMapper) {
+        public ClassAnalysisWorkerTasklet(CodebaseReader reader, PromptLoader promptLoader, OpenAiStructuredAdapter adapter, ClassReportRepository repository, JobMetadataRepository jobMetadataRepository) {
             this.reader = reader;
             this.promptLoader = promptLoader;
             this.adapter = adapter;
             this.chunker = new TokenChunker(CHUNK_TOKEN_LIMIT);
-            this.objectMapper = objectMapper;
+            this.repository = repository;
+            this.jobMetadataRepository = jobMetadataRepository;
         }
 
         @Override
         public RepeatStatus execute(StepContribution contribution, ChunkContext chunkContext) throws Exception {
-            ExecutionContext jobContext = chunkContext.getStepContext().getStepExecution().getJobExecution().getExecutionContext();
+            Map<String, Object> stepContext = chunkContext.getStepContext().getStepExecutionContext();
+            String filePathStr = (String) stepContext.get("filePath");
+            String codebasePathStr = (String) stepContext.get("codebasePath");
             
-            String codebasePathStr = (String) chunkContext.getStepContext().getJobParameters().get("codebasePath");
+            long jobExecutionId = chunkContext.getStepContext().getStepExecution().getJobExecution().getId();
+
+            // Check if already processed (restartability)
+            if (repository.exists(jobExecutionId, filePathStr)) {
+                logger.info("Skipping already processed file: {}", filePathStr);
+                return RepeatStatus.FINISHED;
+            }
+
             Path codebasePath = Path.of(codebasePathStr);
+            Path filePath = Path.of(filePathStr);
+            Path fullPath = codebasePath.resolve(filePath);
             
-            logger.info("Step 3/4: Class Analysis - Re-scanning files...");
-            List<SourceFile> files = reader.scan(codebasePath);
+            SourceFile sourceFile = reader.readSourceFile(codebasePath, fullPath);
 
-            logger.info("Step 3/4: Class Analysis - Starting analysis for {} files...", files.size());
-            List<ClassReport> classReports = new ArrayList<>();
-
-            int fileCount = 0;
-            int totalFiles = files.size();
-
-            for (SourceFile file : files) {
-                fileCount++;
-                logger.info("Step 3/4: Class Analysis - Processing file {}/{}: {}", fileCount, totalFiles, file.relativePath());
-                
-                List<CodeChunk> chunks = chunker.chunk(file);
-                logger.debug("File {} split into {} chunks.", file.relativePath(), chunks.size());
-
-                for (int i = 0; i < chunks.size(); i++) {
-                    logger.debug("Analyzing chunk {}/{} for file {}", i + 1, chunks.size(), file.relativePath());
-                    classReports.add(analyzeChunk(chunks.get(i)));
-                }
+            logger.info("Analyzing file: {}", filePath);
+            
+            List<CodeChunk> chunks = chunker.chunk(sourceFile);
+            List<ClassReport> reports = new ArrayList<>();
+            
+            for (CodeChunk chunk : chunks) {
+                reports.add(analyzeChunk(chunk));
             }
             
-            logger.info("Step 3/4: Class Analysis - Completed. Generated {} class reports.", classReports.size());
-
-            jobContext.put("classReports", objectMapper.writeValueAsString(classReports));
+            // Merge reports if multiple chunks
+            ClassReport finalReport;
+            if (reports.size() == 1) {
+                finalReport = reports.get(0);
+            } else {
+                finalReport = mergeReports(reports);
+            }
+            
+            // Persist result
+            repository.save(jobExecutionId, filePathStr, finalReport);
+            
+            // Log progress
+            int completed = repository.countByJobExecutionId(jobExecutionId);
+            int total = jobMetadataRepository.getTotalFiles(jobExecutionId).orElse(0);
+            if (total > 0) {
+                double percent = ((double) completed / total) * 100.0;
+                logger.info("Progress: {}/{} files completed ({:.1f}%)", completed, total, percent);
+            }
+            
             return RepeatStatus.FINISHED;
         }
 
@@ -251,10 +331,10 @@ public class AnalysisJobConfig {
                     .orElseThrow(() -> new IllegalStateException("Prompt 'complexity' not found"));
             ClassReport complexityReport = adapter.generate(complexityPrompt, chunk.content(), ClassReport.class);
 
-            return mergeReports(summaryReport, extractionReport, complexityReport);
+            return mergeChunkReports(summaryReport, extractionReport, complexityReport);
         }
 
-        private ClassReport mergeReports(ClassReport summary, ClassReport extraction, ClassReport complexity) {
+        private ClassReport mergeChunkReports(ClassReport summary, ClassReport extraction, ClassReport complexity) {
             String finalPurpose = summary.purpose();
             if (finalPurpose == null || finalPurpose.isEmpty()) {
                 finalPurpose = extraction.purpose();
@@ -286,24 +366,57 @@ public class AnalysisJobConfig {
                     new Uncertainty(isUncertain, reason.toString().trim())
             );
         }
+        
+        private ClassReport mergeReports(List<ClassReport> reports) {
+            // Simple merge strategy for multiple chunks of the same file
+            // In reality, this might need to be smarter, but for now we concatenate/union
+            
+            String className = reports.get(0).className();
+            StringBuilder purpose = new StringBuilder();
+            List<FieldReport> fields = new ArrayList<>();
+            List<MethodReport> methods = new ArrayList<>();
+            boolean isUncertain = false;
+            StringBuilder uncertaintyReason = new StringBuilder();
+            
+            for (ClassReport r : reports) {
+                if (r.purpose() != null) purpose.append(r.purpose()).append(" ");
+                if (r.fields() != null) fields.addAll(r.fields());
+                if (r.methods() != null) methods.addAll(r.methods());
+                if (r.uncertainty().isUncertain()) {
+                    isUncertain = true;
+                    uncertaintyReason.append(r.uncertainty().uncertaintyReason()).append(" ");
+                }
+            }
+            
+            return new ClassReport(
+                    className,
+                    purpose.toString().trim(),
+                    fields,
+                    methods,
+                    new Uncertainty(isUncertain, uncertaintyReason.toString().trim())
+            );
+        }
     }
 
     public static class AggregationTasklet implements Tasklet {
         private final ObjectMapper objectMapper;
+        private final ClassReportRepository repository;
 
-        public AggregationTasklet(ObjectMapper objectMapper) {
+        public AggregationTasklet(ObjectMapper objectMapper, ClassReportRepository repository) {
             this.objectMapper = objectMapper;
+            this.repository = repository;
         }
 
         @Override
         public RepeatStatus execute(StepContribution contribution, ChunkContext chunkContext) throws Exception {
             ExecutionContext jobContext = chunkContext.getStepContext().getStepExecution().getJobExecution().getExecutionContext();
+            long jobExecutionId = chunkContext.getStepContext().getStepExecution().getJobExecution().getId();
             
             String overviewJson = (String) jobContext.get("overviewAnalysis");
             CodebaseAnalysis overview = objectMapper.readValue(overviewJson, CodebaseAnalysis.class);
             
-            String classReportsJson = (String) jobContext.get("classReports");
-            List<ClassReport> classReports = objectMapper.readValue(classReportsJson, new TypeReference<List<ClassReport>>() {});
+            // Retrieve all class reports from DB
+            List<ClassReport> classReports = repository.findAllByJobExecutionId(jobExecutionId);
 
             logger.info("Step 4/4: Aggregation - Merging {} class reports with overview...", classReports.size());
 
