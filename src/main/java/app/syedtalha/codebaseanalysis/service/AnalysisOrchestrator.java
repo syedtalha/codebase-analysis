@@ -12,6 +12,8 @@ import app.syedtalha.codebaseanalysis.model.CodebaseAnalysis;
 import app.syedtalha.codebaseanalysis.model.FieldReport;
 import app.syedtalha.codebaseanalysis.model.MethodReport;
 import app.syedtalha.codebaseanalysis.model.Uncertainty;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -21,6 +23,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class AnalysisOrchestrator {
+
+    private static final Logger logger = LoggerFactory.getLogger(AnalysisOrchestrator.class);
 
     private final CodebaseReader reader;
     private final PromptLoader promptLoader;
@@ -35,26 +39,41 @@ public class AnalysisOrchestrator {
     }
 
     public CodebaseAnalysis orchestrate(Path codebasePath) {
+        logger.info("Starting analysis for codebase at: {}", codebasePath);
         try {
             // 1. Ingest
+            logger.info("Scanning for Java files...");
             List<SourceFile> files = reader.scan(codebasePath);
             if (files.isEmpty()) {
+                logger.error("No Java files found in {}", codebasePath);
                 throw new RuntimeException("No Java files found in " + codebasePath);
             }
+            logger.info("Found {} Java files.", files.size());
 
             // 2. Project Overview
+            logger.info("Analyzing project overview...");
             CodebaseAnalysis overview = analyzeOverview(files);
+            logger.info("Project overview analysis completed.");
 
             // 3. Class Analysis
+            logger.info("Starting class-level analysis...");
             List<ClassReport> classReports = new ArrayList<>();
+            int fileCount = 0;
             for (SourceFile file : files) {
+                fileCount++;
+                logger.info("Processing file {}/{}: {}", fileCount, files.size(), file.relativePath());
                 List<CodeChunk> chunks = chunker.chunk(file);
-                for (CodeChunk chunk : chunks) {
-                    classReports.add(analyzeChunk(chunk));
+                logger.debug("File {} split into {} chunks.", file.relativePath(), chunks.size());
+
+                for (int i = 0; i < chunks.size(); i++) {
+                    logger.debug("Analyzing chunk {}/{} for file {}", i + 1, chunks.size(), file.relativePath());
+                    classReports.add(analyzeChunk(chunks.get(i)));
                 }
             }
+            logger.info("Class-level analysis completed. Generated {} reports.", classReports.size());
 
             // 4. Merge
+            logger.info("Merging results...");
             return new CodebaseAnalysis(
                     overview.summary(),
                     classReports,
@@ -62,13 +81,17 @@ public class AnalysisOrchestrator {
             );
 
         } catch (Exception e) {
+            logger.error("Analysis failed: {}", e.getMessage(), e);
             throw new RuntimeException("Analysis failed: " + e.getMessage(), e);
         }
     }
 
     private CodebaseAnalysis analyzeOverview(List<SourceFile> files) {
         PromptDefinition prompt = promptLoader.getPrompt("overview")
-                .orElseThrow(() -> new IllegalStateException("Prompt 'overview' not found"));
+                .orElseThrow(() -> {
+                    logger.error("Prompt 'overview' not found");
+                    return new IllegalStateException("Prompt 'overview' not found");
+                });
 
         String fileListing = files.stream()
                 .map(f -> "File: " + f.relativePath() + "\nPackage: " + (f.packageName() != null ? f.packageName() : "default"))
@@ -76,6 +99,7 @@ public class AnalysisOrchestrator {
 
         // Truncate if too long to avoid context window issues
         if (fileListing.length() > 20000) {
+            logger.warn("File listing too long ({} chars). Truncating to 20000 chars.", fileListing.length());
             fileListing = fileListing.substring(0, 20000) + "\n... (truncated)";
         }
 
@@ -84,20 +108,33 @@ public class AnalysisOrchestrator {
 
     private ClassReport analyzeChunk(CodeChunk chunk) {
         String content = chunk.content();
+        logger.trace("Analyzing chunk content (length: {})", content.length());
 
         // Stage B: Summary
+        logger.debug("Executing Stage B: Summary");
         PromptDefinition summaryPrompt = promptLoader.getPrompt("module-summary")
-                .orElseThrow(() -> new IllegalStateException("Prompt 'module-summary' not found"));
+                .orElseThrow(() -> {
+                    logger.error("Prompt 'module-summary' not found");
+                    return new IllegalStateException("Prompt 'module-summary' not found");
+                });
         ClassReport summaryReport = adapter.generate(summaryPrompt, content, ClassReport.class);
 
         // Stage C: Extraction
+        logger.debug("Executing Stage C: Extraction");
         PromptDefinition extractionPrompt = promptLoader.getPrompt("method-extraction")
-                .orElseThrow(() -> new IllegalStateException("Prompt 'method-extraction' not found"));
+                .orElseThrow(() -> {
+                    logger.error("Prompt 'method-extraction' not found");
+                    return new IllegalStateException("Prompt 'method-extraction' not found");
+                });
         ClassReport extractionReport = adapter.generate(extractionPrompt, content, ClassReport.class);
 
         // Stage D: Complexity
+        logger.debug("Executing Stage D: Complexity");
         PromptDefinition complexityPrompt = promptLoader.getPrompt("complexity")
-                .orElseThrow(() -> new IllegalStateException("Prompt 'complexity' not found"));
+                .orElseThrow(() -> {
+                    logger.error("Prompt 'complexity' not found");
+                    return new IllegalStateException("Prompt 'complexity' not found");
+                });
         ClassReport complexityReport = adapter.generate(complexityPrompt, content, ClassReport.class);
 
         return mergeReports(summaryReport, extractionReport, complexityReport);
@@ -125,6 +162,10 @@ public class AnalysisOrchestrator {
         }
         if (complexity.uncertainty().isUncertain()) {
             reason.append("[Complexity]: ").append(complexity.uncertainty().uncertaintyReason()).append(" ");
+        }
+
+        if (isUncertain) {
+            logger.warn("Uncertainty detected in analysis: {}", reason);
         }
 
         Uncertainty mergedUncertainty = new Uncertainty(isUncertain, reason.toString().trim());
