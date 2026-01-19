@@ -184,6 +184,18 @@ The response is a JSON document conforming to the `CodebaseAnalysis` schema, con
 
 ---
 
+## Future Enhancements / TODOs
+
+The following features were considered but intentionally deferred to prioritize a deterministic baseline:
+
+- **Dependency-Aware Analysis:** Building a full dependency graph (DAG) to analyze class relationships and hierarchy.
+- **Parallel Execution:** Using Spring Batch to parallelize independent analysis units for performance.
+- **Richer Static Analysis:** Integrating a formal Java parser (e.g., JavaParser or ASM) for deeper structural understanding before LLM processing.
+
+These items represent the next logical steps for scaling the system.
+
+---
+
 ## AI Usage Transparency
 
 AI development assistants were used as coding aides under strict constraints.

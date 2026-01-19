@@ -218,6 +218,25 @@ POST /api/analysis?path=/local/path
 
 ---
 
+## Decision 12: Deferred Advanced Analysis Features
+
+**Context**  
+Several advanced analysis capabilities (dependency graphs, parallel execution, AST parsing) were considered during design.
+
+**Decision**  
+These features were intentionally deferred to prioritize a deterministic, verifiable baseline.
+
+**Rationale**
+- **Dependency-Aware Analysis (DAG):** Requires complex multi-pass resolution that introduces non-determinism and significant state management overhead.
+- **Parallel Execution:** While faster, it complicates debugging and makes sequential reasoning harder to verify.
+- **AST Parsing:** Adding a full Java parser increases dependency weight and maintenance burden for a project focused on LLM-based extraction.
+
+**Trade-offs**
+- We accept slower execution for higher verifiability.
+- We accept less "deep" static analysis (e.g., call graphs) in exchange for a simpler, more robust architecture.
+
+---
+
 ## Final Guiding Principle
 
 > **Correctness, determinism, and clarity were prioritized over convenience,
