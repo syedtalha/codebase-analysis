@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Codebase Analysis</title>
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
+        .container { border: 1px solid #ccc; padding: 2rem; border-radius: 8px; }
+        input[type="text"] { width: 100%; padding: 0.5rem; margin: 1rem 0; }
+        button { padding: 0.5rem 1rem; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .error { color: red; margin-top: 1rem; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Start New Analysis</h1>
+        <form action="/analyze" method="post">
+            <label for="path">Codebase Path (Absolute Path):</label>
+            <input type="text" id="path" name="path" placeholder="/path/to/java/project" required>
+            <button type="submit">Start Analysis</button>
+        </form>
+        <div th:if="${error}" class="error" th:text="${error}"></div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Analysis Result</title>
+    <style>
+        body { font-family: sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
+        .container { border: 1px solid #ccc; padding: 2rem; border-radius: 8px; }
+        h1, h2 { color: #333; }
+        .summary { background: #f8f9fa; padding: 1rem; border-radius: 4px; margin-bottom: 2rem; white-space: pre-wrap; }
+        table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+        th, td { border: 1px solid #dee2e6; padding: 0.75rem; text-align: left; }
+        th { background-color: #e9ecef; }
+        .uncertainty { color: #856404; background-color: #fff3cd; padding: 0.5rem; border-radius: 4px; margin-top: 0.5rem; font-size: 0.9em; }
+        .badge { display: inline-block; padding: 0.25em 0.4em; font-size: 75%; font-weight: 700; line-height: 1; text-align: center; white-space: nowrap; vertical-align: baseline; border-radius: 0.25rem; background-color: #6c757d; color: white; margin-right: 0.25rem; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Analysis Results</h1>
+
+        <div th:if="${analysis}">
+            <h2>Project Summary</h2>
+            <div class="summary" th:text="${analysis.summary}"></div>
+
+            <div th:if="${analysis.uncertainty.isUncertain}" class="uncertainty">
+                <strong>Note:</strong> <span th:text="${analysis.uncertainty.uncertaintyReason}"></span>
+            </div>
+
+            <h2>Analyzed Classes (<span th:text="${analysis.classes.size()}"></span>)</h2>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Class Name</th>
+                        <th>Purpose</th>
+                        <th>Stats</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="cls : ${analysis.classes}">
+                        <td th:text="${cls.className}"></td>
+                        <td>
+                            <div th:text="${cls.purpose}"></div>
+                            <div th:if="${cls.uncertainty.isUncertain}" class="uncertainty" th:text="${cls.uncertainty.uncertaintyReason}"></div>
+                        </td>
+                        <td>
+                            <span class="badge" th:text="${cls.methods.size() + ' methods'}"></span>
+                            <span class="badge" th:text="${cls.fields.size() + ' fields'}"></span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div th:if="${classReports != null and analysis == null}">
+            <h2>Analyzed Classes (<span th:text="${classReports.size()}"></span>)</h2>
+            <p>Overview not available.</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Class Name</th>
+                        <th>Purpose</th>
+                        <th>Stats</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="cls : ${classReports}">
+                        <td th:text="${cls.className}"></td>
+                        <td>
+                            <div th:text="${cls.purpose}"></div>
+                            <div th:if="${cls.uncertainty.isUncertain}" class="uncertainty" th:text="${cls.uncertainty.uncertaintyReason}"></div>
+                        </td>
+                        <td>
+                            <span class="badge" th:text="${cls.methods.size() + ' methods'}"></span>
+                            <span class="badge" th:text="${cls.fields.size() + ' fields'}"></span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div style="margin-top: 2rem;">
+            <a href="/">Start New Analysis</a>
+        </div>
+    </div>
+</body>
+</html>

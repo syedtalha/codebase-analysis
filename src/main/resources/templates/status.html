@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Analysis Status</title>
+    <meta http-equiv="refresh" content="2">
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
+        .container { border: 1px solid #ccc; padding: 2rem; border-radius: 8px; }
+        .progress-bar { width: 100%; background-color: #f3f3f3; border-radius: 4px; margin: 1rem 0; }
+        .progress-fill { height: 24px; background-color: #28a745; border-radius: 4px; text-align: center; color: white; line-height: 24px; transition: width 0.5s ease; }
+        .stats { display: flex; justify-content: space-between; margin-top: 1rem; }
+        .status-badge { padding: 0.25rem 0.5rem; border-radius: 4px; font-weight: bold; }
+        .status-RUNNING { background-color: #ffc107; color: #000; }
+        .status-COMPLETED { background-color: #28a745; color: #fff; }
+        .status-FAILED { background-color: #dc3545; color: #fff; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Analysis Status</h1>
+
+        <div>
+            Status: <span th:text="${progress.status}" th:class="'status-badge status-' + ${progress.status}"></span>
+        </div>
+
+        <div class="progress-bar">
+            <div class="progress-fill"
+                 th:style="'width: ' + ${progress.progressPercentage} + '%'"
+                 th:text="${#numbers.formatDecimal(progress.progressPercentage, 1, 1) + '%'}">
+            </div>
+        </div>
+
+        <div class="stats">
+            <div>Total Files: <span th:text="${progress.totalFiles}">0</span></div>
+            <div>Completed: <span th:text="${progress.completedFiles}">0</span></div>
+        </div>
+
+        <div style="margin-top: 2rem;">
+            <a href="/">Back to Home</a>
+        </div>
+    </div>
+</body>
+</html>
