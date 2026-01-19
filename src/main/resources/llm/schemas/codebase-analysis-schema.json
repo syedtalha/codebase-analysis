@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CodebaseAnalysis",
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "description": "A high-level summary of the codebase."
+    },
+    "classes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ClassReport"
+      },
+      "description": "A list of analyzed classes."
+    },
+    "uncertainty": {
+      "$ref": "#/$defs/Uncertainty"
+    }
+  },
+  "required": [
+    "summary",
+    "classes",
+    "uncertainty"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "ClassReport": {
+      "type": "object",
+      "properties": {
+        "className": {
+          "type": "string",
+          "description": "The fully qualified name of the class."
+        },
+        "purpose": {
+          "type": "string",
+          "description": "The primary purpose of the class."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FieldReport"
+          },
+          "description": "A list of fields in the class."
+        },
+        "methods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MethodReport"
+          },
+          "description": "A list of methods in the class."
+        },
+        "uncertainty": {
+          "$ref": "#/$defs/Uncertainty"
+        }
+      },
+      "required": [
+        "className",
+        "purpose",
+        "fields",
+        "methods",
+        "uncertainty"
+      ],
+      "additionalProperties": false
+    },
+    "FieldReport": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name of the field."
+        },
+        "type": {
+          "type": "string",
+          "description": "The type of the field."
+        },
+        "description": {
+          "type": "string",
+          "description": "A description of the field's purpose."
+        },
+        "uncertainty": {
+          "$ref": "#/$defs/Uncertainty"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "description",
+        "uncertainty"
+      ],
+      "additionalProperties": false
+    },
+    "MethodReport": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name of the method."
+        },
+        "returnType": {
+          "type": "string",
+          "description": "The return type of the method."
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A list of parameter types and names."
+        },
+        "description": {
+          "type": "string",
+          "description": "A description of what the method does."
+        },
+        "uncertainty": {
+          "$ref": "#/$defs/Uncertainty"
+        }
+      },
+      "required": [
+        "name",
+        "returnType",
+        "parameters",
+        "description",
+        "uncertainty"
+      ],
+      "additionalProperties": false
+    },
+    "Uncertainty": {
+      "type": "object",
+      "properties": {
+        "isUncertain": {
+          "type": "boolean",
+          "description": "Indicates if there is uncertainty."
+        },
+        "uncertaintyReason": {
+          "type": "string",
+          "description": "A description of why the model is uncertain."
+        }
+      },
+      "required": [
+        "isUncertain",
+        "uncertaintyReason"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
