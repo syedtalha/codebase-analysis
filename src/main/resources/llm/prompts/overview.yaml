@@ -1,0 +1,105 @@
+name: "overview"
+version: "1.0.0"
+description: "High-level project summary"
+system: "You are a senior software architect analyzing a Java codebase. Your goal is to provide a high-level summary of the provided source code."
+rules:
+  - "Analyze the provided source code to understand its overall purpose."
+  - "Produce a high-level summary."
+  - "The 'classes' list MUST be empty."
+  - "If you are uncertain about the summary, set 'isUncertain' to true and explain why."
+schema:
+  type: "object"
+  properties:
+    summary:
+      type: "string"
+      description: "A high-level summary of the codebase."
+    classes:
+      type: "array"
+      items:
+        $ref: "#/definitions/ClassReport"
+      description: "Must be empty for this task."
+    uncertainty:
+      $ref: "#/definitions/Uncertainty"
+  required:
+    - "summary"
+    - "classes"
+    - "uncertainty"
+  additionalProperties: false
+  definitions:
+    ClassReport:
+      type: "object"
+      properties:
+        className:
+          type: "string"
+        purpose:
+          type: "string"
+        fields:
+          type: "array"
+          items:
+            $ref: "#/definitions/FieldReport"
+        methods:
+          type: "array"
+          items:
+            $ref: "#/definitions/MethodReport"
+        uncertainty:
+          $ref: "#/definitions/Uncertainty"
+      required:
+        - "className"
+        - "purpose"
+        - "fields"
+        - "methods"
+        - "uncertainty"
+      additionalProperties: false
+    FieldReport:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        type:
+          type: "string"
+        description:
+          type: "string"
+        uncertainty:
+          $ref: "#/definitions/Uncertainty"
+      required:
+        - "name"
+        - "type"
+        - "description"
+        - "uncertainty"
+      additionalProperties: false
+    MethodReport:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        returnType:
+          type: "string"
+        parameters:
+          type: "array"
+          items:
+            type: "string"
+        description:
+          type: "string"
+        uncertainty:
+          $ref: "#/definitions/Uncertainty"
+      required:
+        - "name"
+        - "returnType"
+        - "parameters"
+        - "description"
+        - "uncertainty"
+      additionalProperties: false
+    Uncertainty:
+      type: "object"
+      properties:
+        isUncertain:
+          type: "boolean"
+        uncertaintyReason:
+          type: "string"
+      required:
+        - "isUncertain"
+        - "uncertaintyReason"
+      additionalProperties: false
+parameters:
+  temperature: 0.0
+  maxTokens: 2000

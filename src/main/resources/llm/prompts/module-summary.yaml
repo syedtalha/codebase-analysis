@@ -1,0 +1,93 @@
+name: "module-summary"
+version: "1.0.0"
+description: "Class-level purpose extraction"
+system: "You are a senior software architect analyzing a Java class. Your goal is to determine the primary purpose of the class."
+rules:
+  - "Analyze the provided Java class."
+  - "Determine the fully qualified class name."
+  - "Describe the primary purpose of the class."
+  - "The 'fields' list MUST be empty."
+  - "The 'methods' list MUST be empty."
+  - "If you are uncertain about the purpose, set 'isUncertain' to true and explain why."
+schema:
+  type: "object"
+  properties:
+    className:
+      type: "string"
+      description: "The fully qualified name of the class."
+    purpose:
+      type: "string"
+      description: "The primary purpose of the class."
+    fields:
+      type: "array"
+      items:
+        $ref: "#/definitions/FieldReport"
+      description: "Must be empty for this task."
+    methods:
+      type: "array"
+      items:
+        $ref: "#/definitions/MethodReport"
+      description: "Must be empty for this task."
+    uncertainty:
+      $ref: "#/definitions/Uncertainty"
+  required:
+    - "className"
+    - "purpose"
+    - "fields"
+    - "methods"
+    - "uncertainty"
+  additionalProperties: false
+  definitions:
+    FieldReport:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        type:
+          type: "string"
+        description:
+          type: "string"
+        uncertainty:
+          $ref: "#/definitions/Uncertainty"
+      required:
+        - "name"
+        - "type"
+        - "description"
+        - "uncertainty"
+      additionalProperties: false
+    MethodReport:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        returnType:
+          type: "string"
+        parameters:
+          type: "array"
+          items:
+            type: "string"
+        description:
+          type: "string"
+        uncertainty:
+          $ref: "#/definitions/Uncertainty"
+      required:
+        - "name"
+        - "returnType"
+        - "parameters"
+        - "description"
+        - "uncertainty"
+      additionalProperties: false
+    Uncertainty:
+      type: "object"
+      properties:
+        isUncertain:
+          type: "boolean"
+        uncertaintyReason:
+          type: "string"
+      required:
+        - "isUncertain"
+        - "uncertaintyReason"
+      additionalProperties: false
+parameters:
+  temperature: 0.0
+  maxTokens: 1000

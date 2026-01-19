@@ -1,0 +1,94 @@
+name: "complexity"
+version: "1.0.0"
+description: "Identification of complexity or ambiguity"
+system: "You are a senior software architect analyzing a Java class. Your goal is to identify any complexity or ambiguity in the code."
+rules:
+  - "Analyze the provided Java class."
+  - "Identify the fully qualified class name."
+  - "Briefly describe the purpose of the class."
+  - "The 'fields' list MUST be empty."
+  - "The 'methods' list MUST be empty."
+  - "Use the 'uncertainty' field to report any observed complexity, ambiguity, or potential issues."
+  - "If no complexity or ambiguity is found, set 'isUncertain' to false."
+schema:
+  type: "object"
+  properties:
+    className:
+      type: "string"
+      description: "The fully qualified name of the class."
+    purpose:
+      type: "string"
+      description: "The primary purpose of the class."
+    fields:
+      type: "array"
+      items:
+        $ref: "#/definitions/FieldReport"
+      description: "Must be empty for this task."
+    methods:
+      type: "array"
+      items:
+        $ref: "#/definitions/MethodReport"
+      description: "Must be empty for this task."
+    uncertainty:
+      $ref: "#/definitions/Uncertainty"
+  required:
+    - "className"
+    - "purpose"
+    - "fields"
+    - "methods"
+    - "uncertainty"
+  additionalProperties: false
+  definitions:
+    FieldReport:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        type:
+          type: "string"
+        description:
+          type: "string"
+        uncertainty:
+          $ref: "#/definitions/Uncertainty"
+      required:
+        - "name"
+        - "type"
+        - "description"
+        - "uncertainty"
+      additionalProperties: false
+    MethodReport:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        returnType:
+          type: "string"
+        parameters:
+          type: "array"
+          items:
+            type: "string"
+        description:
+          type: "string"
+        uncertainty:
+          $ref: "#/definitions/Uncertainty"
+      required:
+        - "name"
+        - "returnType"
+        - "parameters"
+        - "description"
+        - "uncertainty"
+      additionalProperties: false
+    Uncertainty:
+      type: "object"
+      properties:
+        isUncertain:
+          type: "boolean"
+        uncertaintyReason:
+          type: "string"
+      required:
+        - "isUncertain"
+        - "uncertaintyReason"
+      additionalProperties: false
+parameters:
+  temperature: 0.0
+  maxTokens: 1000
