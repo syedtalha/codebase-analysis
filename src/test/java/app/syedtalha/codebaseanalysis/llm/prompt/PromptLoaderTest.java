@@ -24,8 +24,9 @@ class PromptLoaderTest {
         Optional<PromptDefinition> overviewPrompt = promptLoader.getPrompt("overview");
         assertTrue(overviewPrompt.isPresent());
         assertEquals("overview", overviewPrompt.get().name());
-        assertEquals("1.0", overviewPrompt.get().version());
+        assertEquals("1.0.0", overviewPrompt.get().version());
         assertNotNull(overviewPrompt.get().schema());
+        assertFalse(overviewPrompt.get().schema().isEmpty());
         assertEquals(0.0, overviewPrompt.get().parameters().temperature());
     }
 }

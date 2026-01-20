@@ -58,7 +58,7 @@ public class AnalysisJobConfig {
     private final ClassReportRepository classReportRepository;
     private final JobMetadataRepository jobMetadataRepository;
 
-    @Value("${app.analysis.max-threads:4}")
+    @Value("${app.analysis.max-threads:10}")
     private int maxThreads;
 
     public AnalysisJobConfig(JobRepository jobRepository,

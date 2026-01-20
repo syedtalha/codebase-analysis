@@ -8,3 +8,6 @@ spring:
         options:
           model: gpt-4.1-mini
           temperature: 0.1
+  batch:
+    job:
+      enabled: false

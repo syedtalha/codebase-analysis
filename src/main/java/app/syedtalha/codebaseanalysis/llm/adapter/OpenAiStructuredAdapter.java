@@ -3,11 +3,14 @@ package app.syedtalha.codebaseanalysis.llm.adapter;
 import app.syedtalha.codebaseanalysis.llm.prompt.PromptDefinition;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.ResponseFormat;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,6 +24,8 @@ import java.util.Map;
 
 @Component
 public class OpenAiStructuredAdapter {
+
+    private static final Logger logger = LoggerFactory.getLogger(OpenAiStructuredAdapter.class);
 
     private final ChatModel chatModel;
     private final ObjectMapper objectMapper;
@@ -60,15 +65,7 @@ public class OpenAiStructuredAdapter {
         // 2. Prepare User Prompt
         UserMessage userMessage = new UserMessage(input);
 
-        // 3. Parse Schema from Definition
-        Map<String, Object> jsonSchema;
-        try {
-            jsonSchema = objectMapper.readValue(promptDef.schema(), Map.class);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("Invalid JSON schema in prompt definition: " + promptDef.name(), e);
-        }
-
-        // 4. Configure OpenAI Options with Structured Output
+        // 3. Configure OpenAI Options with Structured Output
         OpenAiChatOptions options = OpenAiChatOptions.builder()
                 .temperature(promptDef.parameters().temperature())
                 .maxTokens(promptDef.parameters().maxTokens())
@@ -77,21 +74,27 @@ public class OpenAiStructuredAdapter {
                         .jsonSchema(ResponseFormat.JsonSchema.builder()
                                 .name(promptDef.name())
                                 .strict(true)
-                                .schema(jsonSchema)
+                                .schema(promptDef.schema())
                                 .build())
                         .build())
                 .build();
 
-        // 5. Execute Call
+        // 4. Execute Call
         Prompt prompt = new Prompt(java.util.List.of(systemMessage, userMessage), options);
         ChatResponse response = chatModel.call(prompt);
 
-        // 6. Parse Response
+        // 5. Parse Response using BeanOutputConverter
         String content = response.getResult().getOutput().getText();
         try {
-            return objectMapper.readValue(content, responseType);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("Failed to parse LLM output to " + responseType.getSimpleName(), e);
+            BeanOutputConverter<T> converter = new BeanOutputConverter<>(responseType, objectMapper);
+            return converter.convert(content);
+        } catch (Exception e) {
+            logger.error("Failed to parse LLM output using BeanOutputConverter. Falling back to manual ObjectMapper.", e);
+            try {
+                return objectMapper.readValue(content, responseType);
+            } catch (JsonProcessingException ex) {
+                throw new RuntimeException("Failed to parse LLM output to " + responseType.getSimpleName(), ex);
+            }
         }
     }
 }

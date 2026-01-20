@@ -237,6 +237,24 @@ These features were intentionally deferred to prioritize a deterministic, verifi
 
 ---
 
+## Decision 13: Spring AI StructuredOutputConverter Integration
+
+**Context**
+The project initially used manual `ObjectMapper` deserialization for LLM responses, which duplicated logic available in Spring AI.
+
+**Decision**
+Integrated Spring AI's `BeanOutputConverter` into the `OpenAiStructuredAdapter` to handle response parsing.
+- Refactored `PromptDefinition` to hold schemas as `Map<String, Object>` instead of raw strings.
+- Added a fallback mechanism to manual `ObjectMapper` parsing to ensure robustness.
+
+**Rationale**
+- **Standardization:** Aligns with Spring AI best practices.
+- **Type Safety:** Leverages Spring's built-in conversion facilities.
+- **Maintainability:** Reduces custom deserialization code in the adapter.
+- **Robustness:** Fallback ensures that if the converter fails (e.g., due to strict validation), the system can still attempt to recover.
+
+---
+
 ## Final Guiding Principle
 
 > **Correctness, determinism, and clarity were prioritized over convenience,
